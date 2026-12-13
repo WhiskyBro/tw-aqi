@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1f1a">
+<meta name="description" content="台灣各縣市空氣品質 AQI 地圖：PM2.5、PM10、臭氧、二氧化氮與健康建議（Open-Meteo CAMS 模式資料）。">
+<title>台灣空氣品質 AQI 地圖</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root{--bg:#0b1f1a;--panel:#122b23;--panel2:#17362c;--ink:#eef7f1;--muted:#a7c2b2;--line:rgba(238,247,241,.14);--teal:#2dd4bf;--gold:#f2b544}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif;background:radial-gradient(110% 55% at 50% 0%,#17503c 0%,var(--bg) 60%);color:var(--ink);min-height:100dvh;padding:16px 14px calc(24px + env(safe-area-inset-bottom,0px))}
+  .wrap{max-width:1080px;margin:0 auto}
+  header{text-align:center;margin:6px 0 14px}
+  h1{font-size:clamp(25px,6vw,38px);margin:0 0 6px} h1 .g{color:var(--teal)}
+  header p{margin:0;color:var(--muted);font-size:14.5px;line-height:1.6}
+  .summary{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}
+  @media(max-width:560px){.summary{grid-template-columns:1fr 1fr 1fr;gap:7px}}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:11px 8px;text-align:center}
+  .stat .k{font-size:11.5px;color:var(--muted);letter-spacing:.1em}
+  .stat .v{font-size:clamp(19px,5vw,27px);font-weight:900;line-height:1.25}
+  .stat .s{font-size:12.5px;color:var(--muted)}
+  #map{height:min(56dvh,520px);min-height:320px;border-radius:20px;border:1px solid var(--line);z-index:1;box-shadow:0 16px 40px rgba(0,0,0,.4)}
+  .leaflet-popup-content{font-family:inherit;font-size:14px;line-height:1.55}
+  .toolbar{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin:14px 0 4px}
+  #search{flex:1 1 200px;font:inherit;font-size:15.5px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:12px;min-height:48px;padding:10px 13px;outline:none}
+  #refresh{font:inherit;font-weight:800;font-size:15px;cursor:pointer;min-height:48px;padding:10px 18px;border-radius:12px;border:0;background:var(--teal);color:#04302a}
+  #status{color:var(--muted);font-size:13px;margin:7px 2px 0}
+  .legend{display:flex;flex-wrap:wrap;gap:6px 12px;margin:10px 2px 0;font-size:12.5px;color:var(--muted)}
+  .legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px;vertical-align:-1px;border:1px solid rgba(255,255,255,.4)}
+  #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:10px;margin-top:12px}
+  @media(max-width:420px){#grid{grid-template-columns:1fr 1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 13px;cursor:pointer;text-align:left;color:var(--ink);font:inherit;width:100%}
+  .card:active{transform:scale(.98)} .card.sel{outline:2px solid var(--gold)}
+  .card .city{font-weight:800;font-size:16px}
+  .card .aqi{font-size:32px;font-weight:900;line-height:1.15}
+  .card .band{font-size:13px;font-weight:800}
+  .card .pm{color:var(--muted);font-size:12.5px;margin-top:3px}
+  #detail{display:none;background:linear-gradient(160deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:20px;padding:18px;margin-top:14px}
+  #detail.show{display:block}
+  #detail h2{margin:0 0 2px;font-size:23px}
+  #detail .sub{color:var(--muted);font-size:13.5px}
+  .gauge{height:16px;border-radius:99px;margin:14px 0 6px;background:linear-gradient(90deg,#00e400 0 10%,#ffff00 10% 30%,#ff7e00 30% 45%,#ff0000 45% 60%,#8f3f97 60% 80%,#7e0023 80% 100%);position:relative}
+  .gauge i{position:absolute;top:-5px;width:5px;height:26px;background:#fff;border-radius:3px;box-shadow:0 1px 5px rgba(0,0,0,.6);transform:translateX(-50%)}
+  .gauge-labels{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+  .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:9px;margin-top:14px}
+  .metric{background:rgba(0,0,0,.28);border-radius:14px;padding:11px;text-align:center}
+  .metric .k{font-size:12px;color:var(--muted)} .metric .v{font-size:23px;font-weight:900}
+  .metric .u{font-size:11.5px;color:var(--muted)}
+  #advice{margin-top:14px;background:rgba(242,181,68,.09);border:1px solid rgba(242,181,68,.45);border-radius:14px;padding:13px 15px;font-size:14.5px;line-height:1.8}
+  footer{color:var(--muted);font-size:12.5px;line-height:1.85;margin-top:22px;text-align:center}
+  footer a{color:var(--teal)}
+  .disclaimer{margin-top:18px;background:rgba(242,181,68,.07);border:1px solid rgba(242,181,68,.45);border-radius:16px;padding:14px 17px 8px;text-align:left}
+  .disclaimer h2{font-size:16px;margin:0 0 7px;color:var(--gold)}
+  .disclaimer ul{margin:0;padding-left:19px;font-size:13px;line-height:1.8;color:#d9e6dd}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🌫️ 台灣空氣品質 <span class="g">AQI 地圖</span></h1>
+    <p>22 縣市即時空氣品質：AQI、PM2.5、PM10、臭氧、二氧化氮<br>
+    資料來源 Open-Meteo（CAMS 大氣模式），非環境部測站實測值</p>
+  </header>
+
+  <section class="summary">
+    <div class="stat"><div class="k">全台平均 AQI</div><div class="v" id="avgAqi">—</div><div class="s" id="avgBand">載入中</div></div>
+    <div class="stat"><div class="k">空氣最差</div><div class="v" id="worstAqi">—</div><div class="s" id="worstCity">—</div></div>
+    <div class="stat"><div class="k">空氣最佳</div><div class="v" id="bestAqi">—</div><div class="s" id="bestCity">—</div></div>
+  </section>
+
+  <div id="map" aria-label="台灣空氣品質地圖"></div>
+  <div class="legend" id="legend"></div>
+
+  <div class="toolbar">
+    <input type="search" id="search" placeholder="🔍 搜尋縣市，如：台中、高雄、宜蘭" aria-label="搜尋縣市">
+    <button id="refresh">↻ 更新資料</button>
+  </div>
+  <p id="status">⏳ 載入空氣品質資料…</p>
+
+  <main id="grid" aria-live="polite"></main>
+
+  <section id="detail">
+    <h2 id="dCity">—</h2>
+    <div class="sub" id="dSub">—</div>
+    <div class="gauge"><i id="gaugePin" style="left:0%"></i></div>
+    <div class="gauge-labels"><span>0 良好</span><span>50</span><span>100</span><span>150</span><span>200</span><span>300</span><span>500 危害</span></div>
+    <div class="metrics">
+      <div class="metric"><div class="k">AQI（美國標準）</div><div class="v" id="dAqi">—</div><div class="u" id="dBand">—</div></div>
+      <div class="metric"><div class="k">PM2.5 細懸浮微粒</div><div class="v" id="dPm25">—</div><div class="u">µg/m³</div></div>
+      <div class="metric"><div class="k">PM10 懸浮微粒</div><div class="v" id="dPm10">—</div><div class="u">µg/m³</div></div>
+      <div class="metric"><div class="k">O₃ 臭氧</div><div class="v" id="dO3">—</div><div class="u">µg/m³</div></div>
+      <div class="metric"><div class="k">NO₂ 二氧化氮</div><div class="v" id="dNo2">—</div><div class="u">µg/m³</div></div>
+    </div>
+    <div id="advice"></div>
+  </section>
+
+  <section class="disclaimer">
+    <h2>⚠️ 免責聲明</h2>
+    <ul>
+      <li>本站為非營利、僅供教育與資訊參考，資料來自 <b>Open-Meteo 的 CAMS 大氣模式推估</b>，<b>不是</b>環境部空氣品質監測站的實測值，數值可能與官方 AQI 有明顯差異。</li>
+      <li>健康建議僅為一般性參考，不能取代醫療專業意見；敏感族群（氣喘、心肺疾病、孩童、長者）請以環境部「空氣品質監測網」官方資訊與醫師建議為準。</li>
+      <li>資料可能延遲、錯誤或中斷；連不上時顯示之範例資料僅供版面示範。戶外活動與防護決策請自行查證官方資訊。</li>
+    </ul>
+  </section>
+  <footer>
+    資料：<a href="https://open-meteo.com/en/docs/air-quality-api" target="_blank" rel="noopener">Open-Meteo Air Quality API</a>（CAMS）·
+    地圖：© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 貢獻者 ·
+    官方 AQI：<a href="https://airtw.moenv.gov.tw/" target="_blank" rel="noopener">環境部空氣品質監測網</a>
+  </footer>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+"use strict";
+/* 台灣空氣品質 AQI 地圖 — Open-Meteo Air Quality API（CAMS 模式，非官方測站） */
+const $ = id => document.getElementById(id);
+const CITIES = [
+  ["臺北市",25.033,121.565],["新北市",25.017,121.463],["桃園市",24.993,121.301],
+  ["臺中市",24.138,120.687],["臺南市",22.999,120.227],["高雄市",22.620,120.312],
+  ["基隆市",25.128,121.742],["新竹市",24.804,120.971],["嘉義市",23.480,120.449],
+  ["新竹縣",24.839,121.012],["苗栗縣",24.560,120.821],["彰化縣",24.052,120.516],
+  ["南投縣",23.961,120.972],["雲林縣",23.709,120.431],["嘉義縣",23.452,120.255],
+  ["屏東縣",22.551,120.549],["宜蘭縣",24.702,121.737],["花蓮縣",23.987,121.601],
+  ["臺東縣",22.755,121.144],["澎湖縣",23.571,119.579],["金門縣",24.449,118.377],
+  ["連江縣",26.150,119.949],
+].map(([name,lat,lon]) => ({name,lat,lon}));
+
+const BANDS = [
+  {max:50,  label:"良好",           color:"#00e400", text:"#063d06",
+   advice:"空氣品質良好，適合戶外活動，一般民眾與敏感族群都可正常活動。"},
+  {max:100, label:"普通",           color:"#ffff00", text:"#4d4d00",
+   advice:"空氣品質普通，敏感族群（氣喘、心肺疾病、孩童、長者）長時間戶外活動時請留意身體狀況。"},
+  {max:150, label:"敏感族群不健康", color:"#ff7e00", text:"#fff",
+   advice:"敏感族群應減少長時間或劇烈戶外活動，必要時配戴口罩；一般民眾可正常活動。"},
+  {max:200, label:"不健康",         color:"#ff0000", text:"#fff",
+   advice:"所有人應減少戶外活動，敏感族群避免長時間戶外活動；外出建議配戴口罩，關閉門窗並使用空氣清淨機。"},
+  {max:300, label:"非常不健康",     color:"#8f3f97", text:"#fff",
+   advice:"所有人應避免戶外活動，盡量待在室內並緊閉門窗；敏感族群可能出現明顯症狀，請特別注意。"},
+  {max:Infinity, label:"危害",      color:"#7e0023", text:"#fff",
+   advice:"空氣品質危害等級，所有人應避免任何戶外活動，留在室內並採取防護措施，必要時就醫。"},
+];
+const bandOf = aqi => BANDS.find(b => aqi <= b.max) || BANDS[BANDS.length-1];
+
+/* 範例資料（連不上 API 時顯示，並明確標示） */
+const SAMPLE = CITIES.map((c,i) => ({...c,
+  aqi:[62,58,71,88,94,112,45,66,83,64,78,92,74,105,89,76,41,35,38,52,57,44][i],
+  pm25:[18,16,21,27,30,38,12,19,25,18,23,29,22,34,27,23,11,9,10,15,17,12][i],
+  pm10:[34,31,40,52,58,71,24,37,49,35,44,55,41,63,52,45,22,18,20,29,33,24][i],
+  o3:[58,55,62,70,76,82,48,60,72,57,66,73,64,78,71,65,44,40,42,50,53,46][i],
+  no2:[18,17,15,21,19,24,12,16,14,13,11,16,9,13,12,10,7,6,6,5,8,5][i],
+}));
+
+let rows = [], live = false, dataTime = "", selected = null, map = null, markers = [];
+
+function normalize(resp){
+  const arr = Array.isArray(resp) ? resp : [resp];
+  if (arr.length !== CITIES.length) return null;
+  const out = arr.map((r,i) => {
+    const c = (r && r.current) || {};
+    return {...CITIES[i],
+      aqi: c.us_aqi == null ? NaN : Math.round(c.us_aqi),
+      pm25: c.pm2_5, pm10: c.pm10,
+      o3: c.ozone, no2: c.nitrogen_dioxide, time: c.time || ""};
+  });
+  return out.every(r => isFinite(r.aqi)) ? out : null;
+}
+
+async function load(){
+  $("status").textContent = "⏳ 載入空氣品質資料…";
+  const lats = CITIES.map(c => c.lat).join(","), lons = CITIES.map(c => c.lon).join(",");
+  const url = "https://air-quality-api.open-meteo.com/v1/air-quality" +
+    `?latitude=${lats}&longitude=${lons}` +
+    "&current=pm2_5,pm10,us_aqi,ozone,nitrogen_dioxide&timezone=Asia%2FTaipei";
+  try{
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 15000);
+    const res = await fetch(url, {signal: ctl.signal});
+    clearTimeout(t);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = normalize(await res.json());
+    if (!data) throw new Error("資料格式異常");
+    rows = data; live = true; dataTime = data[0].time || "";
+  }catch(e){
+    rows = SAMPLE; live = false; dataTime = "";
+  }
+  render();
+}
+
+function fmtTime(t){
+  if (!t) return "";
+  const m = String(t).match(/(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+  return m ? `${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}` : t;
+}
+
+function render(){
+  const sorted = [...rows].sort((a,b) => b.aqi - a.aqi);
+  const avg = Math.round(rows.reduce((s,r) => s + r.aqi, 0) / rows.length);
+  $("avgAqi").textContent = avg;
+  $("avgAqi").style.color = bandOf(avg).color;
+  $("avgBand").textContent = bandOf(avg).label;
+  const worst = sorted[0], best = sorted[sorted.length-1];
+  $("worstAqi").textContent = worst.aqi; $("worstAqi").style.color = bandOf(worst.aqi).color;
+  $("worstCity").textContent = worst.name;
+  $("bestAqi").textContent = best.aqi; $("bestAqi").style.color = bandOf(best.aqi).color;
+  $("bestCity").textContent = best.name;
+  $("status").textContent = live
+    ? `✅ Open-Meteo（CAMS 模式）${fmtTime(dataTime)} 資料 · 非環境部測站實測`
+    : "⚠️ 連不上 Open-Meteo，顯示範例資料（僅供版面示範）";
+
+  const q = $("search").value.trim().replace(/台/g,"臺");
+  const list = sorted.filter(r => !q || r.name.includes(q));
+  $("grid").innerHTML = list.length ? list.map(r => {
+    const b = bandOf(r.aqi);
+    return `<button class="card${selected===r.name?" sel":""}" data-city="${r.name}">
+      <div class="city">${r.name}</div>
+      <div class="aqi" style="color:${b.color}">${r.aqi}</div>
+      <div class="band" style="color:${b.color}">${b.label}</div>
+      <div class="pm">PM2.5 ${Math.round(r.pm25)} µg/m³</div>
+    </button>`;
+  }).join("") : '<p style="color:var(--muted)">找不到符合的縣市 🔍</p>';
+
+  drawMarkers();
+  if (selected){
+    const r = rows.find(x => x.name === selected);
+    if (r) showDetail(r, false);
+  }
+}
+
+function drawMarkers(){
+  if (!map || typeof L === "undefined") return;
+  markers.forEach(m => m.remove()); markers = [];
+  rows.forEach(r => {
+    const b = bandOf(r.aqi);
+    const m = L.circleMarker([r.lat, r.lon], {
+      radius: 13 + Math.min(14, r.aqi / 14), color: "#fff", weight: 1.6,
+      fillColor: b.color, fillOpacity: .82,
+    }).addTo(map);
+    m.bindPopup(`<b>${r.name}</b><br>AQI <b>${r.aqi}</b>（${b.label}）<br>` +
+      `PM2.5 ${Math.round(r.pm25)} · PM10 ${Math.round(r.pm10)} µg/m³<br>` +
+      `O₃ ${Math.round(r.o3)} · NO₂ ${Math.round(r.no2)} µg/m³`);
+    m.on("click", () => select(r.name, false));
+    markers.push(m);
+  });
+}
+
+function showDetail(r, scroll){
+  const b = bandOf(r.aqi);
+  $("detail").classList.add("show");
+  $("dCity").textContent = r.name;
+  $("dSub").textContent = (live ? `Open-Meteo CAMS 模式 · ${fmtTime(dataTime)}` : "範例資料") +
+    ` · AQI ${r.aqi}（${b.label}）`;
+  $("gaugePin").style.left = Math.min(100, r.aqi / 500 * 100) + "%";
+  $("dAqi").textContent = r.aqi; $("dAqi").style.color = b.color;
+  $("dBand").textContent = b.label;
+  $("dPm25").textContent = Math.round(r.pm25);
+  $("dPm10").textContent = Math.round(r.pm10);
+  $("dO3").textContent = Math.round(r.o3);
+  $("dNo2").textContent = Math.round(r.no2);
+  $("advice").innerHTML = `💡 <b>健康建議（${b.label}）：</b>${b.advice}` +
+    `<br><span style="color:var(--muted);font-size:12.5px">一般性參考，敏感族群請以環境部官方 AQI 與醫師建議為準。</span>`;
+  if (scroll) $("detail").scrollIntoView({behavior:"smooth", block:"nearest"});
+}
+function select(name, scroll){
+  selected = name;
+  const r = rows.find(x => x.name === name);
+  if (r){ showDetail(r, scroll); render(); }
+}
+
+$("grid").addEventListener("click", e => {
+  const card = e.target.closest("[data-city]");
+  if (card) select(card.dataset.city, true);
+});
+$("search").addEventListener("input", render);
+$("refresh").addEventListener("click", load);
+$("legend").innerHTML = BANDS.map(b =>
+  `<span><i style="background:${b.color}"></i>${b.label}${b.max===Infinity?"":" ≤"+b.max}</span>`).join("");
+
+(function init(){
+  if (typeof L !== "undefined"){
+    map = L.map("map", {scrollWheelZoom:true}).setView([23.8, 120.9], 7);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 18, attribution: "© OpenStreetMap 貢獻者",
+    }).addTo(map);
+  } else {
+    $("map").innerHTML = '<p style="padding:20px;color:var(--muted)">地圖元件載入失敗，請看下方縣市清單。</p>';
+  }
+  rows = SAMPLE; render();          // 先顯示範例，抓到真資料再換
+  load();
+})();
+
+window.__app = { bandOf, normalize, CITIES, BANDS,
+  state: () => ({ count: rows.length, live, selected,
+                  worst: rows.length ? [...rows].sort((a,b)=>b.aqi-a.aqi)[0].name : null }) };
+</script>
+</body>
+</html>
