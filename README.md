@@ -2,7 +2,7 @@
 
 22 縣市空氣品質一覽：地圖色圈 + 依 AQI 由差到好排序的縣市卡片，點選看詳情與健康建議。
 
-**▶ 線上看：https://kavalan-whisky.github.io/tw-aqi/**
+**▶ 線上看：https://whiskyboss.github.io/tw-aqi/**
 
 ## 功能
 - Leaflet + OpenStreetMap 地圖，依美國 AQI 分級著色（良好／普通／敏感族群不健康／不健康／非常不健康／危害）
